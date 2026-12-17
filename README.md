@@ -1,36 +1,60 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TokenTrim
 
-## Getting Started
+TokenTrim is an LLM cost optimizer for founders and engineers who need to understand where their production AI budget is going. It turns workload details into a transparent comparison of model choice, prompt caching, batch processing, routing, and committed-capacity savings.
 
-First, run the development server:
+## Current progress
+
+- Responsive product landing page
+- Multi-workload manual intake
+- Browser-local draft persistence
+- Native field validation
+- Providers, task types, quality requirements, repeated-prefix share, and batch-eligible share
+
+The deterministic cost engine, AI-assisted intake, shareable reports, lead capture, and email delivery are still in progress.
+
+## Screenshots and demo
+
+Screenshots and the short demo video will be added after the complete workflow is available.
+
+## Quick start
+
+Requirements: Node.js 20 or newer and npm.
 
 ```bash
+git clone https://github.com/101xnikhil/tokentrim.git
+cd tokentrim
+npm install --legacy-peer-deps
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Run the project checks:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run lint
+npm run build
+```
 
-## Learn More
+No environment variables are required for the current Day-1 build. Required API and database variables will be documented as their integrations are added.
 
-To learn more about Next.js, take a look at the following resources:
+## Decisions
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. **Next.js App Router instead of a client-only SPA:** it supports server-side API routes, dynamic report metadata, and Open Graph images in one deployable project.
+2. **A small custom interface instead of a dashboard template:** the audit should feel like a focused financial product and remain easy to understand and maintain.
+3. **A separate client component for workload intake:** only the interactive form ships browser JavaScript; the surrounding landing page remains a server component.
+4. **LocalStorage before accounts or backend drafts:** visitors receive value without creating an account, while unfinished inputs survive a page refresh.
+5. **Deterministic calculations instead of LLM-generated math:** pricing and savings need to be reproducible, testable, and traceable to official sources. AI will only structure plain-English intake.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deployment
 
-## Deploy on Vercel
+The public deployment URL will be added after the MVP workflow is connected.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Documentation
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [Architecture](./ARCHITECTURE.md)
+- [Build log](./BUILD_LOG.md)
+
+## License
+
+Built for the Meterline LLM Cost Optimizer take-home assignment. Meterline is a fictional company created for the assignment.
