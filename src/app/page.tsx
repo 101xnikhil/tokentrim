@@ -1,3 +1,5 @@
+import { WorkloadForm } from "@/components/workload-form";
+
 const providers = ["OpenAI", "Anthropic", "Gemini", "Mistral", "DeepSeek", "Open models"];
 
 const steps = [
@@ -31,7 +33,7 @@ export default function Home() {
           </a>
           <a
             className="rounded-full border border-[#17211b]/15 bg-white px-4 py-2 text-sm font-semibold transition hover:border-[#17211b]/35"
-            href="#audit"
+            href="#workload-form"
           >
             Start free audit
           </a>
@@ -52,7 +54,7 @@ export default function Home() {
           <div className="mt-9 flex flex-col gap-3 sm:flex-row">
             <a
               className="rounded-full bg-[#17211b] px-6 py-3.5 text-center text-sm font-semibold text-white transition hover:bg-[#2b3c32]"
-              href="#audit"
+              href="#workload-form"
             >
               Analyze my workload
             </a>
@@ -115,6 +117,8 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      <WorkloadForm />
 
       <section id="how-it-works" className="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-28">
         <div className="max-w-2xl">
