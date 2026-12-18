@@ -2,6 +2,9 @@
 
 import { useState, useSyncExternalStore } from "react";
 
+import { calculateWorkloadCost } from "@/lib/cost-engine.ts";
+import { getModelsForProvider, providers, type Provider } from "@/lib/models/pricing.ts";
+
 type Workload = {
   id: string;
   name: string;
@@ -49,8 +52,6 @@ function getDraftSnapshot() {
   return window.localStorage.getItem(storageKey) ?? initialSnapshot;
 }
 
-const providers = ["OpenAI", "Anthropic", "Google Gemini", "Mistral", "DeepSeek", "Together AI"];
-
 const taskTypes = [
   ["chat", "Chat"],
   ["classification", "Classification / extraction"],
@@ -65,6 +66,12 @@ const inputClass =
 
 export function WorkloadForm() {
   const [message, setMessage] = useState("");
+  const [estimate, setEstimate] = useState<{
+    currentCost: number;
+    optimizedCost: number;
+    monthlySavings: number;
+    annualSavings: number;
+  } | null>(null);
   const savedDraft = useSyncExternalStore(subscribeToDraft, getDraftSnapshot, () => initialSnapshot);
   let workloads = initialWorkloads;
   try {
@@ -85,6 +92,17 @@ export function WorkloadForm() {
       current.map((workload) => (workload.id === id ? { ...workload, [field]: value } : workload)),
     );
     setMessage("");
+    setEstimate(null);
+  }
+
+  function updateProvider(id: string, provider: Provider) {
+    commitWorkloads((current) =>
+      current.map((workload) =>
+        workload.id === id ? { ...workload, provider, model: "" } : workload,
+      ),
+    );
+    setMessage("");
+    setEstimate(null);
   }
 
   function addWorkload() {
@@ -97,8 +115,38 @@ export function WorkloadForm() {
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMessage("Your workload draft is saved. The deterministic cost engine is the next build step.");
+    try {
+      const totals = workloads.reduce(
+        (sum, workload) => {
+          const result = calculateWorkloadCost({
+            modelId: workload.model,
+            requestsPerMonth: Number(workload.requestsPerMonth),
+            averageInputTokens: Number(workload.inputTokens),
+            averageOutputTokens: Number(workload.outputTokens),
+            repeatedPrefixPercent: Number(workload.repeatedPrefix),
+            batchEligiblePercent: Number(workload.batchEligible),
+          });
+
+          return {
+            currentCost: sum.currentCost + result.currentCost,
+            optimizedCost: sum.optimizedCost + result.optimizedCost,
+            monthlySavings: sum.monthlySavings + result.monthlySavings,
+            annualSavings: sum.annualSavings + result.annualSavings,
+          };
+        },
+        { currentCost: 0, optimizedCost: 0, monthlySavings: 0, annualSavings: 0 },
+      );
+
+      setEstimate(totals);
+      setMessage("Draft saved and calculated using the verified pricing catalogue.");
+    } catch (error) {
+      setEstimate(null);
+      setMessage(error instanceof Error ? error.message : "Could not calculate this workload.");
+    }
   }
+
+  const formatCurrency = (value: number) =>
+    new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
 
   return (
     <section id="workload-form" className="border-y border-[#17211b]/10 bg-white">
@@ -148,7 +196,7 @@ export function WorkloadForm() {
                   <select
                     className={inputClass}
                     value={workload.provider}
-                    onChange={(event) => updateWorkload(workload.id, "provider", event.target.value)}
+                    onChange={(event) => updateProvider(workload.id, event.target.value as Provider)}
                   >
                     {providers.map((provider) => (
                       <option key={provider}>{provider}</option>
@@ -158,13 +206,19 @@ export function WorkloadForm() {
 
                 <label className="text-sm font-semibold">
                   Current model
-                  <input
+                  <select
                     className={inputClass}
                     value={workload.model}
                     onChange={(event) => updateWorkload(workload.id, "model", event.target.value)}
-                    placeholder="Enter the exact API model"
                     required
-                  />
+                  >
+                    <option value="" disabled>Select a current model</option>
+                    {getModelsForProvider(workload.provider as Provider).map((model) => (
+                      <option key={model.id} value={model.id}>
+                        {model.displayName} · {model.tier}
+                      </option>
+                    ))}
+                  </select>
                 </label>
 
                 <label className="text-sm font-semibold">
@@ -275,11 +329,39 @@ export function WorkloadForm() {
             </button>
             <div className="flex flex-col items-start gap-3 sm:items-end">
               <button type="submit" className="rounded-full bg-[#17211b] px-6 py-3 text-sm font-semibold text-white hover:bg-[#2b3c32]">
-                Save workload draft
+                Calculate savings
               </button>
               {message && <p className="max-w-md text-sm text-[#347657]" role="status">{message}</p>}
             </div>
           </div>
+
+          {estimate && (
+            <section className="rounded-3xl bg-[#17211b] p-6 text-white sm:p-8" aria-labelledby="estimate-title">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#91d7b4]">Deterministic estimate</p>
+              <h3 id="estimate-title" className="mt-2 text-2xl font-semibold">Your first TokenTrim result</h3>
+              <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <p className="text-sm text-white/60">Current monthly cost</p>
+                  <p className="mt-1 text-2xl font-semibold">{formatCurrency(estimate.currentCost)}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-white/60">Optimized monthly cost</p>
+                  <p className="mt-1 text-2xl font-semibold">{formatCurrency(estimate.optimizedCost)}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-white/60">Monthly savings</p>
+                  <p className="mt-1 text-2xl font-semibold text-[#91d7b4]">{formatCurrency(estimate.monthlySavings)}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-white/60">Annual savings</p>
+                  <p className="mt-1 text-2xl font-semibold text-[#91d7b4]">{formatCurrency(estimate.annualSavings)}</p>
+                </div>
+              </div>
+              <p className="mt-6 text-xs leading-5 text-white/55">
+                Estimate applies verified input/output rates, eligible prompt caching, eligible batch pricing, then the flat 20% commitment saving. Model routing is not included yet.
+              </p>
+            </section>
+          )}
         </form>
       </div>
     </section>
