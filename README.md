@@ -9,8 +9,12 @@ TokenTrim is an LLM cost optimizer for founders and engineers who need to unders
 - Browser-local draft persistence
 - Native field validation
 - Providers, task types, quality requirements, repeated-prefix share, and batch-eligible share
+- Verified pricing catalogue covering six providers
+- Deterministic caching, batch, and commitment-savings calculations
+- Instant multi-workload cost estimate
+- Seven automated cost-engine tests, including no-double-counting coverage
 
-The deterministic cost engine, AI-assisted intake, shareable reports, lead capture, and email delivery are still in progress.
+AI-assisted intake, task-aware model routing, shareable reports, lead capture, and email delivery are still in progress.
 
 ## Screenshots and demo
 
@@ -33,10 +37,11 @@ Run the project checks:
 
 ```bash
 npm run lint
+npm test
 npm run build
 ```
 
-No environment variables are required for the current Day-1 build. Required API and database variables will be documented as their integrations are added.
+No environment variables are required for the current Day-2 build. Required API and database variables will be documented as their integrations are added.
 
 ## Decisions
 
@@ -54,6 +59,9 @@ The public deployment URL will be added after the MVP workflow is connected.
 
 - [Architecture](./ARCHITECTURE.md)
 - [Build log](./BUILD_LOG.md)
+- [Pricing sources](./PRICING_SOURCES.md)
+- [Model-tier policy](./MODEL_TIERS.md)
+- [Test coverage](./TESTS.md)
 
 ## License
 

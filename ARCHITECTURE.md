@@ -29,7 +29,7 @@ The plain-English path will call an LLM only to produce structured workload fiel
 - **Tailwind CSS:** a small, responsive interface without a prebuilt dashboard template.
 - **Supabase PostgreSQL:** planned storage for public reports, private leads, and daily LLM-cost counters.
 - **Resend:** planned transactional delivery of report links.
-- **Vitest:** planned unit testing for pricing math, lever ordering, and intake validation.
+- **Node test runner:** zero-dependency unit testing for pricing math and lever ordering. Intake validation tests will use the same runner.
 - **Vercel:** planned deployment target with environment-managed secrets.
 
 ## Bounded LLM cost and latency
