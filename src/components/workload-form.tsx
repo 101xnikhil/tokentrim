@@ -2,8 +2,9 @@
 
 import { useState, useSyncExternalStore } from "react";
 
-import { calculateWorkloadCost } from "@/lib/cost-engine.ts";
 import { getModelsForProvider, providers, type Provider } from "@/lib/models/pricing.ts";
+import { buildOptimizationPlan, type OptimizationPlan } from "@/lib/routing.ts";
+import { parseWorkload } from "@/lib/workload-schema.ts";
 
 type Workload = {
   id: string;
@@ -71,6 +72,11 @@ export function WorkloadForm() {
     optimizedCost: number;
     monthlySavings: number;
     annualSavings: number;
+    routingSavings: number;
+    cachingSavings: number;
+    batchSavings: number;
+    commitmentSavings: number;
+    plans: OptimizationPlan[];
   } | null>(null);
   const savedDraft = useSyncExternalStore(subscribeToDraft, getDraftSnapshot, () => initialSnapshot);
   let workloads = initialWorkloads;
@@ -116,28 +122,47 @@ export function WorkloadForm() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     try {
-      const totals = workloads.reduce(
-        (sum, workload) => {
-          const result = calculateWorkloadCost({
+      const plans = workloads.map((workload) =>
+        buildOptimizationPlan(
+          parseWorkload({
+            name: workload.name,
+            provider: workload.provider,
             modelId: workload.model,
-            requestsPerMonth: Number(workload.requestsPerMonth),
-            averageInputTokens: Number(workload.inputTokens),
-            averageOutputTokens: Number(workload.outputTokens),
-            repeatedPrefixPercent: Number(workload.repeatedPrefix),
-            batchEligiblePercent: Number(workload.batchEligible),
-          });
-
-          return {
-            currentCost: sum.currentCost + result.currentCost,
-            optimizedCost: sum.optimizedCost + result.optimizedCost,
-            monthlySavings: sum.monthlySavings + result.monthlySavings,
-            annualSavings: sum.annualSavings + result.annualSavings,
-          };
-        },
-        { currentCost: 0, optimizedCost: 0, monthlySavings: 0, annualSavings: 0 },
+            requestsPerMonth: workload.requestsPerMonth,
+            averageInputTokens: workload.inputTokens,
+            averageOutputTokens: workload.outputTokens,
+            taskType: workload.taskType,
+            quality: workload.quality,
+            repeatedPrefixPercent: workload.repeatedPrefix,
+            batchEligiblePercent: workload.batchEligible,
+          }),
+        ),
       );
 
-      setEstimate(totals);
+      const totals = plans.reduce(
+        (sum, plan) => ({
+          currentCost: sum.currentCost + plan.currentCost,
+          optimizedCost: sum.optimizedCost + plan.optimizedCost,
+          monthlySavings: sum.monthlySavings + plan.monthlySavings,
+          annualSavings: sum.annualSavings + plan.annualSavings,
+          routingSavings: sum.routingSavings + plan.routingSavings,
+          cachingSavings: sum.cachingSavings + plan.cachingSavings,
+          batchSavings: sum.batchSavings + plan.batchSavings,
+          commitmentSavings: sum.commitmentSavings + plan.commitmentSavings,
+        }),
+        {
+          currentCost: 0,
+          optimizedCost: 0,
+          monthlySavings: 0,
+          annualSavings: 0,
+          routingSavings: 0,
+          cachingSavings: 0,
+          batchSavings: 0,
+          commitmentSavings: 0,
+        },
+      );
+
+      setEstimate({ ...totals, plans });
       setMessage("Draft saved and calculated using the verified pricing catalogue.");
     } catch (error) {
       setEstimate(null);
@@ -357,8 +382,41 @@ export function WorkloadForm() {
                   <p className="mt-1 text-2xl font-semibold text-[#91d7b4]">{formatCurrency(estimate.annualSavings)}</p>
                 </div>
               </div>
+
+              <div className="mt-8 border-t border-white/15 pt-6">
+                <h4 className="text-sm font-semibold text-white/80">Where the monthly savings come from</h4>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {[
+                    ["Model routing", estimate.routingSavings],
+                    ["Prompt caching", estimate.cachingSavings],
+                    ["Batch processing", estimate.batchSavings],
+                    ["Commitment", estimate.commitmentSavings],
+                  ].map(([label, value]) => (
+                    <div key={label as string} className="rounded-2xl bg-white/7 p-4">
+                      <p className="text-xs text-white/55">{label}</p>
+                      <p className="mt-1 text-lg font-semibold">{formatCurrency(value as number)}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-8 space-y-3 border-t border-white/15 pt-6">
+                <h4 className="text-sm font-semibold text-white/80">Recommendation details</h4>
+                {estimate.plans.map((plan) => (
+                  <article key={`${plan.workloadName}-${plan.currentModelId}`} className="rounded-2xl bg-white/7 p-4 sm:p-5">
+                    <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                      <p className="font-semibold">{plan.workloadName}</p>
+                      <p className="text-sm text-[#91d7b4]">
+                        {plan.currentModelName} → {plan.recommendedModelName}
+                      </p>
+                    </div>
+                    <p className="mt-2 text-xs leading-5 text-white/55">{plan.reason}</p>
+                  </article>
+                ))}
+              </div>
+
               <p className="mt-6 text-xs leading-5 text-white/55">
-                Estimate applies verified input/output rates, eligible prompt caching, eligible batch pricing, then the flat 20% commitment saving. Model routing is not included yet.
+                Routing is a conservative same-provider policy, not a quality guarantee. Test the suggested model on a representative evaluation set before changing production traffic.
               </p>
             </section>
           )}
