@@ -19,9 +19,10 @@ The plain-English path will call an LLM only to produce structured workload fiel
 1. The visitor adds one or more workload lines manually or describes them in plain English.
 2. All inputs are validated against one shared TypeScript schema.
 3. The cost engine reads versioned pricing and task-specific model tiers.
-4. It calculates the current monthly cost and applies compatible optimization levers sequentially so savings are never double-counted.
-5. A privacy-safe report is stored with a public slug.
-6. Email and company information are collected only after the report is shown and are stored separately from the public report.
+4. The routing policy combines task type and quality requirements, stays within the selected provider, and retains the current model if a candidate is unavailable or more expensive.
+5. The cost engine calculates the current monthly cost and applies routing, caching, batch, and commitment levers sequentially so savings are never double-counted.
+6. A privacy-safe report is stored with a public slug.
+7. Email and company information are collected only after the report is shown and are stored separately from the public report.
 
 ## Stack choices
 

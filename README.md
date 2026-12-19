@@ -12,9 +12,11 @@ TokenTrim is an LLM cost optimizer for founders and engineers who need to unders
 - Verified pricing catalogue covering six providers
 - Deterministic caching, batch, and commitment-savings calculations
 - Instant multi-workload cost estimate
-- Seven automated cost-engine tests, including no-double-counting coverage
+- Conservative same-provider model-routing recommendations
+- Per-lever savings breakdown and routing explanation
+- Eleven automated engine and validation tests
 
-AI-assisted intake, task-aware model routing, shareable reports, lead capture, and email delivery are still in progress.
+AI-assisted intake, shareable reports, lead capture, and email delivery are still in progress.
 
 ## Screenshots and demo
 
