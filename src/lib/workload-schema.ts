@@ -36,7 +36,7 @@ function requiredString(value: unknown, label: string): string {
 
 function positiveNumber(value: unknown, label: string): number {
   const number = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(number) || number <= 0) {
+  if (!["string","number"].includes(typeof value) || !Number.isSafeInteger(number) || number <= 0 || number > 1e10) {
     throw new RangeError(`${label} must be greater than zero.`);
   }
   return number;
@@ -44,7 +44,7 @@ function positiveNumber(value: unknown, label: string): number {
 
 function percentage(value: unknown, label: string): number {
   const number = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(number) || number < 0 || number > 100) {
+  if (!["string","number"].includes(typeof value) || !String(value).trim() || !Number.isFinite(number) || number < 0 || number > 100) {
     throw new RangeError(`${label} must be between 0 and 100.`);
   }
   return number;

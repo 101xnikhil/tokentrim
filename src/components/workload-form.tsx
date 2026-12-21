@@ -3,11 +3,13 @@
 import { useState, useSyncExternalStore } from "react";
 
 import { getModelsForProvider, providers, type Provider } from "@/lib/models/pricing.ts";
-import { buildOptimizationPlan, type OptimizationPlan } from "@/lib/routing.ts";
-import { parseWorkload } from "@/lib/workload-schema.ts";
+import {parseWorkload,type ValidatedWorkload} from "@/lib/workload-schema";
+import {shareId,summary} from "@/lib/report";
+import {Report} from "./report";
 
 type Workload = {
   id: string;
+  inferred?: string[];
   name: string;
   provider: string;
   model: string;
@@ -67,17 +69,9 @@ const inputClass =
 
 export function WorkloadForm() {
   const [message, setMessage] = useState("");
-  const [estimate, setEstimate] = useState<{
-    currentCost: number;
-    optimizedCost: number;
-    monthlySavings: number;
-    annualSavings: number;
-    routingSavings: number;
-    cachingSavings: number;
-    batchSavings: number;
-    commitmentSavings: number;
-    plans: OptimizationPlan[];
-  } | null>(null);
+  const [estimate,setEstimate]=useState<{rows:ValidatedWorkload[],id:string,snapshot:string}|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState("");
   const savedDraft = useSyncExternalStore(subscribeToDraft, getDraftSnapshot, () => initialSnapshot);
   let workloads = initialWorkloads;
   try {
@@ -88,6 +82,8 @@ export function WorkloadForm() {
   }
 
   function commitWorkloads(update: (current: Workload[]) => Workload[]) {
+    setEstimate(null);
+    setMessage("");
     const next = update(workloads);
     window.localStorage.setItem(storageKey, JSON.stringify(next));
     window.dispatchEvent(new Event(draftEvent));
@@ -122,57 +118,37 @@ export function WorkloadForm() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     try {
-      const plans = workloads.map((workload) =>
-        buildOptimizationPlan(
-          parseWorkload({
-            name: workload.name,
-            provider: workload.provider,
-            modelId: workload.model,
-            requestsPerMonth: workload.requestsPerMonth,
-            averageInputTokens: workload.inputTokens,
-            averageOutputTokens: workload.outputTokens,
-            taskType: workload.taskType,
-            quality: workload.quality,
-            repeatedPrefixPercent: workload.repeatedPrefix,
-            batchEligiblePercent: workload.batchEligible,
-          }),
-        ),
-      );
-
-      const totals = plans.reduce(
-        (sum, plan) => ({
-          currentCost: sum.currentCost + plan.currentCost,
-          optimizedCost: sum.optimizedCost + plan.optimizedCost,
-          monthlySavings: sum.monthlySavings + plan.monthlySavings,
-          annualSavings: sum.annualSavings + plan.annualSavings,
-          routingSavings: sum.routingSavings + plan.routingSavings,
-          cachingSavings: sum.cachingSavings + plan.cachingSavings,
-          batchSavings: sum.batchSavings + plan.batchSavings,
-          commitmentSavings: sum.commitmentSavings + plan.commitmentSavings,
-        }),
-        {
-          currentCost: 0,
-          optimizedCost: 0,
-          monthlySavings: 0,
-          annualSavings: 0,
-          routingSavings: 0,
-          cachingSavings: 0,
-          batchSavings: 0,
-          commitmentSavings: 0,
-        },
-      );
-
-      setEstimate({ ...totals, plans });
-      setMessage("Draft saved and calculated using the verified pricing catalogue.");
+      const rows=workloads.map(w=>parseWorkload({...w,modelId:w.model,averageInputTokens:w.inputTokens,averageOutputTokens:w.outputTokens,repeatedPrefixPercent:w.repeatedPrefix,batchEligiblePercent:w.batchEligible}));
+      setEstimate({rows,id:shareId(rows),snapshot:savedDraft});
+      setMessage("");
     } catch (error) {
       setEstimate(null);
       setMessage(error instanceof Error ? error.message : "Could not calculate this workload.");
     }
   }
 
-  const formatCurrency = (value: number) =>
-    new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
-
+  async function send(event:React.FormEvent<HTMLFormElement>,kind:"lead"|"intake"){
+    event.preventDefault();
+    const data=Object.fromEntries(new FormData(event.currentTarget));
+    setBusy(true);
+    setNotice("");
+    try{
+      const res=await fetch("/api/"+kind,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...data,report:kind==="lead"?estimate?.id:undefined})});
+      const result=await res.json();
+      if(!res.ok||kind==="lead"){setNotice(result.message);return;}
+      const lines=result.lines.map((w:ValidatedWorkload & {inferred:string[]})=>({
+        ...createWorkload(),name:w.name,provider:w.provider,model:w.modelId,taskType:w.taskType,quality:w.quality,
+        requestsPerMonth:String(w.requestsPerMonth),inputTokens:String(w.averageInputTokens),outputTokens:String(w.averageOutputTokens),
+        repeatedPrefix:String(w.repeatedPrefixPercent),batchEligible:String(w.batchEligiblePercent),inferred:w.inferred
+      }));
+      if(getDraftSnapshot()!==savedDraft){setNotice("Draft changed. Please try again.");return;}
+      commitWorkloads(()=>lines);
+      setNotice("Review all extracted values and edit guesses before calculating.");
+    }catch{setNotice("Service unavailable. Manual calculation and sharing still work.");}
+    finally{setBusy(false);}
+  }
+  const result=estimate?.snapshot===savedDraft?estimate:null;
+  const saved=result?summary(result.rows).saved:0;
   return (
     <section id="workload-form" className="border-y border-[#17211b]/10 bg-white">
       <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-24">
@@ -184,10 +160,20 @@ export function WorkloadForm() {
           </p>
         </div>
 
+        <form className="mt-8 rounded-2xl bg-[#e9f5ed] p-5" onSubmit={e=>send(e,"intake")}>
+          <label className="font-semibold">Describe your usage in plain English
+            <textarea name="text" className={inputClass} required maxLength={1200} placeholder="40k support chats per month on GPT-6.3 Astra, 2000 input tokens and 500 output. About 60% repeats."/>
+          </label>
+          <p className="my-2 text-sm">Optional. Sends text to OpenAI and replaces the draft on success. Leave out private information.</p>
+          <button disabled={busy} className="rounded-full bg-[#17211b] px-5 py-3 text-white">{busy?"Working…":"Fill draft with AI"}</button>
+          <button type="button" className="px-4 py-3 underline" onClick={()=>commitWorkloads(()=>[{...createWorkload(),name:"Support assistant",model:"gpt-6.3-astra",requestsPerMonth:"40000",inputTokens:"2000",outputTokens:"500",repeatedPrefix:"60",batchEligible:"20"}])}>Replace with example</button>
+          <p role="status">{notice}</p>
+        </form>
         <form className="mt-10 space-y-5" onSubmit={handleSubmit}>
           {workloads.map((workload, index) => (
             <fieldset key={workload.id} className="rounded-3xl border border-[#17211b]/10 bg-[#f7f8f4] p-5 sm:p-7">
               <legend className="sr-only">Workload {index + 1}</legend>
+              {workload.inferred && <p className="mb-3 text-sm text-[#347657]">Originally inferred by AI · {workload.inferred.join(", ")||"None"}</p>}
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7a857e]">Workload {index + 1}</p>
@@ -348,7 +334,7 @@ export function WorkloadForm() {
             <button
               type="button"
               className="rounded-full border border-[#17211b]/15 bg-white px-5 py-3 text-sm font-semibold hover:border-[#17211b]/35"
-              onClick={addWorkload}
+              disabled={workloads.length>=12} onClick={addWorkload}
             >
               + Add another workload
             </button>
@@ -360,67 +346,28 @@ export function WorkloadForm() {
             </div>
           </div>
 
-          {estimate && (
-            <section className="rounded-3xl bg-[#17211b] p-6 text-white sm:p-8" aria-labelledby="estimate-title">
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#91d7b4]">Deterministic estimate</p>
-              <h3 id="estimate-title" className="mt-2 text-2xl font-semibold">Your first TokenTrim result</h3>
-              <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                  <p className="text-sm text-white/60">Current monthly cost</p>
-                  <p className="mt-1 text-2xl font-semibold">{formatCurrency(estimate.currentCost)}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-white/60">Optimized monthly cost</p>
-                  <p className="mt-1 text-2xl font-semibold">{formatCurrency(estimate.optimizedCost)}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-white/60">Monthly savings</p>
-                  <p className="mt-1 text-2xl font-semibold text-[#91d7b4]">{formatCurrency(estimate.monthlySavings)}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-white/60">Annual savings</p>
-                  <p className="mt-1 text-2xl font-semibold text-[#91d7b4]">{formatCurrency(estimate.annualSavings)}</p>
-                </div>
-              </div>
-
-              <div className="mt-8 border-t border-white/15 pt-6">
-                <h4 className="text-sm font-semibold text-white/80">Where the monthly savings come from</h4>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {[
-                    ["Model routing", estimate.routingSavings],
-                    ["Prompt caching", estimate.cachingSavings],
-                    ["Batch processing", estimate.batchSavings],
-                    ["Commitment", estimate.commitmentSavings],
-                  ].map(([label, value]) => (
-                    <div key={label as string} className="rounded-2xl bg-white/7 p-4">
-                      <p className="text-xs text-white/55">{label}</p>
-                      <p className="mt-1 text-lg font-semibold">{formatCurrency(value as number)}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-8 space-y-3 border-t border-white/15 pt-6">
-                <h4 className="text-sm font-semibold text-white/80">Recommendation details</h4>
-                {estimate.plans.map((plan) => (
-                  <article key={`${plan.workloadName}-${plan.currentModelId}`} className="rounded-2xl bg-white/7 p-4 sm:p-5">
-                    <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                      <p className="font-semibold">{plan.workloadName}</p>
-                      <p className="text-sm text-[#91d7b4]">
-                        {plan.currentModelName} → {plan.recommendedModelName}
-                      </p>
-                    </div>
-                    <p className="mt-2 text-xs leading-5 text-white/55">{plan.reason}</p>
-                  </article>
-                ))}
-              </div>
-
-              <p className="mt-6 text-xs leading-5 text-white/55">
-                Routing is a conservative same-provider policy, not a quality guarantee. Test the suggested model on a representative evaluation set before changing production traffic.
-              </p>
-            </section>
-          )}
         </form>
+        {result && <div className="mt-8 space-y-5">
+          <Report rows={result.rows}/>
+          <div className="flex flex-wrap items-center gap-4">
+            <a className="underline" href={"/r/"+result.id}>Open shareable report ↗</a>
+            <button className="rounded-full border px-4 py-2" onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+"/r/"+result.id);setNotice("Link copied.");}catch{setNotice("Open the report and copy its address.");}}}>Copy link</button>
+            <p className="text-sm">Anyone with the link can see models, volumes and savings. Names and contact information stay private.</p>
+          </div>
+          <form onSubmit={e=>send(e,"lead")} className="space-y-4 rounded-2xl bg-[#e9f5ed] p-6">
+            <h3 className="text-xl font-semibold">Email my report</h3>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label>Email<input required name="email" maxLength={254} type="email" className={inputClass}/></label>
+              <label>Company (optional)<input name="company" maxLength={100} className={inputClass}/></label>
+              <label>Role (optional)<input name="role" maxLength={100} className={inputClass}/></label>
+              <label>Monthly spend<select name="spend" className={inputClass}><option value="">Prefer not to say</option><option>Under $500</option><option>$500–5,000</option><option>Over $5,000</option></select></label>
+            </div>
+            <label className="block">Contact preference<select name="intent" className={inputClass}><option>Report only</option>{saved>1000&&<option>Request a Meterline call</option>}{saved<50&&<option>Notify me when prices drop</option>}</select></label>
+            <p className="text-sm">Submitting saves your contact details and report for the selected purpose.</p>
+            <button disabled={busy} className="rounded-full bg-[#17211b] px-5 py-3 text-white">{busy?"Working…":"Save and email report"}</button>
+            <p role="status">{notice}</p>
+          </form>
+        </div>}
       </div>
     </section>
   );
