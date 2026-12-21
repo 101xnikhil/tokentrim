@@ -21,3 +21,15 @@ npm test
 11. Frontier-quality workloads are never downgraded.
 
 All money calculations retain full precision inside the engine. The presentation layer will round only when formatting a result for display.
+
+Use Node 24 and npm test. Tests 1–7 live in src/lib/cost-engine.test.ts and 8–11 in src/lib/workload-schema.test.ts.
+
+## src/lib/report.test.ts
+
+12. Validate inferred field names on a complete AI response.
+13. Reject model-supplied costs, booleans, null percentages, missing inference data and mismatched providers.
+14. Round-trip public links without exposing names, preserve totals and reject malformed data.
+15. Reconcile the chart with total savings under each quality preference.
+16. Exercise partial routing when a provider has no middle tier.
+
+Production checks require real credentials for Supabase, OpenAI and Resend. Unit fixtures do not exercise those services.
